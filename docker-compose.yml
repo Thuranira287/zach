@@ -1,0 +1,93 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: saku-grocery-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-saku123}
+      MYSQL_DATABASE: ${DB_NAME:-saku_grocery}
+      MYSQL_USER: ${DB_USER:-saku_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-saku123}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/migrations.sql:/docker-entrypoint-initdb.d/migrations.sql
+    networks:
+      - saku-network
+
+  # Backend API
+  backend:
+    build: ./backend
+    container_name: saku-grocery-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DB_HOST: mysql
+      DB_USER: ${DB_USER:-saku_user}
+      DB_PASSWORD: ${DB_PASSWORD:-saku123}
+      DB_NAME: ${DB_NAME:-saku_grocery}
+      DB_PORT: 3306
+      JWT_SECRET: ${JWT_SECRET:-your_jwt_secret_key_here}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      PORT: 5000
+      MPESA_CONSUMER_KEY: ${MPESA_CONSUMER_KEY}
+      MPESA_CONSUMER_SECRET: ${MPESA_CONSUMER_SECRET}
+      MPESA_SHORTCODE: ${MPESA_SHORTCODE}
+      MPESA_PASSKEY: ${MPESA_PASSKEY}
+      MPESA_CALLBACK_URL: ${MPESA_CALLBACK_URL:-http://localhost:5000/api/payments/callback}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    ports:
+      - "5000:5000"
+    depends_on:
+      - mysql
+    networks:
+      - saku-network
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    container_name: saku-grocery-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - saku-network
+    environment:
+      VITE_API_URL: http://localhost:5000/api
+      VITE_AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      VITE_AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      VITE_AWS_REGION: ${AWS_REGION:-us-east-1}
+      VITE_S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+
+  # Redis (for caching and sessions)
+  redis:
+    image: redis:7-alpine
+    container_name: saku-grocery-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - saku-network
+
+volumes:
+  mysql_data:
+  redis_data:
+
+networks:
+  saku-network:
+    driver: bridge
